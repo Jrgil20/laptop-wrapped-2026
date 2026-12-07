@@ -11,8 +11,19 @@ interface PulseSectionProps {
 type PulseMode = "boots" | "commits";
 
 export function PulseSection({ period, monthly }: PulseSectionProps) {
+  const peakBootMonth = monthly.reduce<MonthlyMetric | undefined>(
+    (best, item) => (!best || item.boots > best.boots ? item : best),
+    undefined
+  );
+  const peakCommitMonth = monthly.reduce<MonthlyMetric | undefined>(
+    (best, item) => (!best || item.commits > best.commits ? item : best),
+    undefined
+  );
+
   const [mode, setMode] = useState<PulseMode>("boots");
-  const [selectedKey, setSelectedKey] = useState<string>("2026-10");
+  const [selectedKey, setSelectedKey] = useState<string>(
+    peakCommitMonth?.key ?? monthly[monthly.length - 1]?.key ?? ""
+  );
 
   const maxValue = Math.max(
     ...monthly.map((m) => (mode === "boots" ? m.boots : m.commits)),
@@ -55,7 +66,7 @@ export function PulseSection({ period, monthly }: PulseSectionProps) {
               aria-selected={mode === "boots"}
               onClick={() => {
                 setMode("boots");
-                setSelectedKey("2026-05");
+                if (peakBootMonth) setSelectedKey(peakBootMonth.key);
               }}
               className={`cursor-pointer rounded-md px-3.5 py-2 font-mono text-xs font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22C55E] ${
                 mode === "boots"
@@ -71,7 +82,7 @@ export function PulseSection({ period, monthly }: PulseSectionProps) {
               aria-selected={mode === "commits"}
               onClick={() => {
                 setMode("commits");
-                setSelectedKey("2026-10");
+                if (peakCommitMonth) setSelectedKey(peakCommitMonth.key);
               }}
               className={`cursor-pointer rounded-md px-3.5 py-2 font-mono text-xs font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22C55E] ${
                 mode === "commits"
@@ -90,8 +101,8 @@ export function PulseSection({ period, monthly }: PulseSectionProps) {
               <div>
                 <h3 className="font-mono text-sm font-semibold text-[#F8FAFC]">
                   {mode === "boots"
-                    ? "Distribución mensual de arranques (514 total)"
-                    : "Distribución mensual de commits (1,021 total)"}
+                    ? `Distribución mensual de arranques (${period.totalBoots.toLocaleString("en-US")} total)`
+                    : `Distribución mensual de commits (${period.totalCommits.toLocaleString("en-US")} total)`}
                 </h3>
                 <p className="mt-0.5 text-xs text-[#94A3B8]">
                   Haz clic o pasa el cursor sobre cualquier barra para ver el detalle
@@ -109,14 +120,19 @@ export function PulseSection({ period, monthly }: PulseSectionProps) {
               )}
             </div>
 
-            <div className="mt-6 grid h-64 grid-cols-9 items-end gap-2 sm:gap-3">
+            <div
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(monthly.length, 1)}, minmax(0, 1fr))`,
+              }}
+              className="mt-6 grid h-64 items-end gap-2 sm:gap-3"
+            >
               {monthly.map((item) => {
                 const value = mode === "boots" ? item.boots : item.commits;
                 const heightPct = Math.max(4, Math.round((value / maxValue) * 100));
                 const isSelected = item.key === selectedMonth?.key;
                 const isPeak =
-                  (mode === "boots" && item.key === "2026-05") ||
-                  (mode === "commits" && item.key === "2026-10");
+                  (mode === "boots" && item.key === peakBootMonth?.key && item.boots > 0) ||
+                  (mode === "commits" && item.key === peakCommitMonth?.key && item.commits > 0);
 
                 return (
                   <button

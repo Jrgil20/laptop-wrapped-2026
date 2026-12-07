@@ -54,16 +54,34 @@ export function ArchetypeSection({ data }: ArchetypeSectionProps) {
   const activeTheme =
     ACCENT_THEMES.find((t) => t.id === themeId) ?? ACCENT_THEMES[0];
 
+  const peakHourLabel = `${String(data.period.peakHour).padStart(2, "0")}:00`;
+  const historyFile = data.system.historyFile ?? ".bash_history";
+  const topRepo = data.repos[0];
+  const topCommandsLabel = data.topCommands
+    .slice(0, 5)
+    .map((c) => `${c.command} (${c.count})`)
+    .join(", ");
+  const topCliCompact =
+    data.topCommands
+      .slice(0, 4)
+      .map((c) => c.command)
+      .join(" · ") || "—";
+
   const handleCopySummary = async () => {
-    const summaryText = [
-      `Laptop Wrapped 2026 (${data.period.startDate} → ${data.period.endDate})`,
+    const summaryLines = [
+      `${data.system.label} Wrapped ${data.system.year} (${data.period.startDate} → ${data.period.endDate})`,
       `Arquetipo: ${data.archetype.title}`,
       `• ${data.period.totalDays} días en ${data.system.osName} (${data.system.desktop})`,
       `• ${data.period.totalBoots} arranques | ${data.period.totalHours}h encendida (~${data.period.avgHoursPerDay} h/día) | Maratón: ${data.period.longestMarathon}`,
-      `• Terminal (.bash_history): ${data.period.totalBashCommands} cmds | Top: sudo (171), agy (105), pnpm (93), clear (55), claude (51)`,
-      `• Código: ${data.period.totalCommits} commits en ~/Develop | Pico: 01:00 AM (84) & Sábado (431) | Top repo: mus3o (533)`,
-      `• Detox 3 dic: ~${data.detox.freedTotalGb} GB liberados (${data.detox.rootBeforeGb} GB → ${data.detox.rootAfterGb} GB)`,
-    ].join("\n");
+      `• Terminal (${historyFile}): ${data.period.totalBashCommands} cmds | Top: ${topCommandsLabel || "—"}`,
+      `• Código: ${data.period.totalCommits} commits en ${data.system.reposDirLabel ?? "repos"} | Pico: ${peakHourLabel} (${data.period.peakHourCommits}) & ${data.period.peakDow} (${data.period.peakDowCommits})${topRepo ? ` | Top repo: ${topRepo.name} (${topRepo.commits})` : ""}`,
+      ...(data.detox
+        ? [
+            `• Detox (${data.detox.date}): ~${data.detox.freedTotalGb} GB liberados (${data.detox.rootBeforeGb} GB → ${data.detox.rootAfterGb} GB)`,
+          ]
+        : []),
+    ];
+    const summaryText = summaryLines.join("\n");
 
     try {
       await navigator.clipboard.writeText(summaryText);
@@ -80,7 +98,7 @@ export function ArchetypeSection({ data }: ArchetypeSectionProps) {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="font-mono text-xs font-semibold tracking-[0.2em] text-[#22C55E] uppercase">
-              06 // Cierre y arquetipo 2026
+              06 // Cierre y arquetipo {data.system.year}
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#F8FAFC] sm:text-4xl">
               Tu tarjeta de identidad de sistema
@@ -207,25 +225,29 @@ export function ArchetypeSection({ data }: ArchetypeSectionProps) {
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-[#94A3B8]">commits_2026</dt>
+                  <dt className="text-[#94A3B8]">commits</dt>
                   <dd className="tabular-nums text-[#F8FAFC]">
-                    {data.period.totalCommits} (pico 01:00 AM)
+                    {data.period.totalCommits} (pico {peakHourLabel})
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-[#94A3B8]">top_repo</dt>
-                  <dd className="text-[#F8FAFC]">mus3o (533 commits)</dd>
+                  <dd className="text-[#F8FAFC]">
+                    {topRepo ? `${topRepo.name} (${topRepo.commits} commits)` : "—"}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-[#94A3B8]">top_cli</dt>
-                  <dd className="text-[#F8FAFC]">sudo · agy · pnpm · claude</dd>
+                  <dd className="text-[#F8FAFC]">{topCliCompact}</dd>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#94A3B8]">bridge</dt>
-                  <dd style={{ color: activeTheme.hex }}>
-                    WireGuard wg0 + agent-bridge v0.2
-                  </dd>
-                </div>
+                {data.archetype.bridgeLabel && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#94A3B8]">bridge</dt>
+                    <dd style={{ color: activeTheme.hex }}>
+                      {data.archetype.bridgeLabel}
+                    </dd>
+                  </div>
+                )}
               </dl>
             </div>
           </div>

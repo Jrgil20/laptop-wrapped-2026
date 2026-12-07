@@ -6,9 +6,11 @@ import type {
   HourlyCommit,
   PeriodSummary,
   RepoStat,
+  SystemProfile,
 } from "../data/wrappedData";
 
 interface CodeNightSectionProps {
+  readonly system: SystemProfile;
   readonly period: PeriodSummary;
   readonly commitsByHour: readonly HourlyCommit[];
   readonly byDayOfWeek: readonly DayOfWeekMetric[];
@@ -18,16 +20,20 @@ interface CodeNightSectionProps {
 type RepoSort = "commits" | "recent";
 
 export function CodeNightSection({
+  system,
   period,
   commitsByHour,
   byDayOfWeek,
   repos,
 }: CodeNightSectionProps) {
   const [selectedHour, setSelectedHour] = useState<HourlyCommit>(
-    commitsByHour[1] ?? commitsByHour[0]
+    commitsByHour[period.peakHour] ?? commitsByHour[0]
   );
   const [repoSort, setRepoSort] = useState<RepoSort>("commits");
-  const [selectedRepo, setSelectedRepo] = useState<RepoStat>(repos[0]);
+  const [selectedRepo, setSelectedRepo] = useState<RepoStat | undefined>(repos[0]);
+
+  const peakHourLabel = `${String(period.peakHour).padStart(2, "0")}:00`;
+  const reposDirLabel = system.reposDirLabel ?? "repos";
 
   const maxHourCommits = Math.max(...commitsByHour.map((h) => h.commits), 1);
   const maxDowCommits = Math.max(...byDayOfWeek.map((d) => d.commits), 1);
@@ -51,11 +57,11 @@ export function CodeNightSection({
             03 // Modo código y nocturnidad
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#F8FAFC] sm:text-4xl">
-            Hora pico: 01:00 AM · Día de guerra: Sábado
+            Hora pico: {peakHourLabel} · Día de guerra: {period.peakDow}
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#94A3B8] sm:text-base">
             De los {period.totalCommits.toLocaleString("en-US")} commits en{" "}
-            <code className="font-mono text-[#F8FAFC]">~/Develop</code>, el{" "}
+            <code className="font-mono text-[#F8FAFC]">{reposDirLabel}</code>, el{" "}
             <span className="font-semibold text-[#22C55E]">
               {period.nocturnalPct}% ({period.nocturnalCommits} commits)
             </span>{" "}
@@ -127,7 +133,7 @@ export function CodeNightSection({
               <div className="flex items-center gap-4">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm bg-[#22C55E]" />
-                  Pico 01:00 AM ({period.peakHourCommits})
+                  Pico {peakHourLabel} ({period.peakHourCommits})
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm bg-[#38BDF8]/80" />
@@ -191,7 +197,7 @@ export function CodeNightSection({
             <div className="flex items-center gap-2">
               <FolderGit2 className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
               <h3 className="font-mono text-sm font-semibold text-[#F8FAFC]">
-                Ranking de repositorios en ~/Develop
+                Ranking de repositorios en {reposDirLabel}
               </h3>
             </div>
             <div className="flex items-center gap-2">
@@ -220,13 +226,18 @@ export function CodeNightSection({
             </div>
           </div>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {sortedRepos.map((repo, idx) => {
-              const barPct = Math.max(
-                4,
-                Math.round((repo.commits / maxRepoCommits) * 100)
-              );
-              const isSelected = selectedRepo.name === repo.name;
+          {sortedRepos.length === 0 ? (
+            <p className="mt-5 font-mono text-xs text-[#94A3B8]">
+              No se detectaron repositorios git con commits en este período.
+            </p>
+          ) : (
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {sortedRepos.map((repo, idx) => {
+                const barPct = Math.max(
+                  4,
+                  Math.round((repo.commits / maxRepoCommits) * 100)
+                );
+                const isSelected = selectedRepo?.name === repo.name;
 
               return (
                 <button
@@ -263,7 +274,8 @@ export function CodeNightSection({
                 </button>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -10,9 +10,10 @@ export interface ChapterItem {
 
 interface StoryNavProps {
   readonly chapters: readonly ChapterItem[];
+  readonly year: number;
 }
 
-export function StoryNav({ chapters }: StoryNavProps) {
+export function StoryNav({ chapters, year }: StoryNavProps) {
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 180,
@@ -115,7 +116,7 @@ export function StoryNav({ chapters }: StoryNavProps) {
               Laptop
             </span>
             <span className="block font-mono text-[11px] text-[#94A3B8]">
-              WRAPPED 2026
+              WRAPPED {year}
             </span>
           </div>
         </button>

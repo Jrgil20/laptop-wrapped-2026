@@ -7,11 +7,12 @@ import {
   Terminal,
   Activity,
 } from "lucide-react";
-import type { PeriodSummary, SystemProfile } from "../data/wrappedData";
+import type { MonthlyMetric, PeriodSummary, SystemProfile } from "../data/wrappedData";
 
 interface HeroSectionProps {
   readonly system: SystemProfile;
   readonly period: PeriodSummary;
+  readonly monthly: readonly MonthlyMetric[];
 }
 
 function useAnimatedValue(target: number, decimals = 0, durationMs = 1100): string {
@@ -40,11 +41,26 @@ function useAnimatedValue(target: number, decimals = 0, durationMs = 1100): stri
     : Math.round(value).toLocaleString("en-US");
 }
 
-export function HeroSection({ system, period }: HeroSectionProps) {
+export function HeroSection({ system, period, monthly }: HeroSectionProps) {
   const daysDisplay = useAnimatedValue(period.totalDays);
   const bootsDisplay = useAnimatedValue(period.totalBoots);
   const hoursDisplay = useAnimatedValue(period.totalHours, 1);
   const commitsDisplay = useAnimatedValue(period.totalCommits);
+
+  const sources = system.sources?.length
+    ? system.sources
+    : ["wtmp", "historial de shell", "git"];
+  const osShort = system.osName.split(" ")[0] || "Linux";
+  const bootsPerDay = (period.totalBoots / Math.max(period.totalDays, 1)).toFixed(1);
+  const peakCommitMonth = monthly.reduce<MonthlyMetric | undefined>(
+    (best, item) => (!best || item.commits > best.commits ? item : best),
+    undefined
+  );
+  const peakCommitNote =
+    period.totalCommits > 0 && peakCommitMonth && peakCommitMonth.commits > 0
+      ? `${Math.round((peakCommitMonth.commits / period.totalCommits) * 100)}% en ${peakCommitMonth.label.toLowerCase()}`
+      : "Sin commits";
+  const peakHourLabel = `${String(period.peakHour).padStart(2, "0")}:00`;
 
   const scrollToPulse = () => {
     const el = document.getElementById("pulse");
@@ -95,18 +111,22 @@ export function HeroSection({ system, period }: HeroSectionProps) {
             <h1 className="mt-3 text-4xl font-bold tracking-tight text-[#F8FAFC] sm:text-5xl lg:text-6xl">
               {system.label}
               <span className="mt-1 block text-[#94A3B8] font-light">
-                Wrapped 2026
+                Wrapped {system.year}
               </span>
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#94A3B8] sm:text-lg">
-              Doscientos veinticuatro días de{" "}
+              {period.totalDays} días de{" "}
               <span className="font-medium text-[#F8FAFC]">
                 {system.osName} ({system.desktop})
               </span>{" "}
-              destilados directo desde <code className="font-mono text-sm text-[#22C55E]">wtmp</code>,{" "}
-              <code className="font-mono text-sm text-[#22C55E]">.bash_history</code>, registros{" "}
-              <code className="font-mono text-sm text-[#22C55E]">apt</code>,{" "}
-              <code className="font-mono text-sm text-[#22C55E]">git</code> y memoria Engram.
+              destilados directo desde{" "}
+              {sources.map((source, idx) => (
+                <span key={source}>
+                  {idx > 0 && (idx === sources.length - 1 ? " y " : ", ")}
+                  <code className="font-mono text-sm text-[#22C55E]">{source}</code>
+                </span>
+              ))}
+              .
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -177,7 +197,7 @@ export function HeroSection({ system, period }: HeroSectionProps) {
                     Nocturnidad
                   </dt>
                   <dd className="text-right font-mono text-xs tabular-nums text-[#F8FAFC]">
-                    {period.nocturnalPct}% commits (22h–05h) · pico {String(period.peakHour).padStart(2, "0")}:00
+                    {period.nocturnalPct}% commits (22h–05h) · pico {peakHourLabel}
                   </dd>
                 </div>
               </dl>
@@ -193,12 +213,12 @@ export function HeroSection({ system, period }: HeroSectionProps) {
         >
           <div className="rounded-xl border border-[#334155] bg-[#0E1223] p-4 sm:p-5">
             <span className="font-mono text-xs text-[#94A3B8] uppercase">
-              Días en Pop!_OS
+              Días en {osShort}
             </span>
             <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F8FAFC] sm:text-3xl">
               {daysDisplay}
             </p>
-            <p className="mt-1 text-xs text-[#94A3B8]">Desde el 27 abr</p>
+            <p className="mt-1 text-xs text-[#94A3B8]">Desde {period.startDate}</p>
           </div>
           <div className="rounded-xl border border-[#334155] bg-[#0E1223] p-4 sm:p-5">
             <span className="font-mono text-xs text-[#94A3B8] uppercase">
@@ -207,7 +227,7 @@ export function HeroSection({ system, period }: HeroSectionProps) {
             <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F8FAFC] sm:text-3xl">
               {bootsDisplay}
             </p>
-            <p className="mt-1 text-xs text-[#94A3B8]">~2.3 por día</p>
+            <p className="mt-1 text-xs text-[#94A3B8]">~{bootsPerDay} por día</p>
           </div>
           <div className="rounded-xl border border-[#334155] bg-[#0E1223] p-4 sm:p-5">
             <span className="font-mono text-xs text-[#94A3B8] uppercase">
@@ -220,12 +240,12 @@ export function HeroSection({ system, period }: HeroSectionProps) {
           </div>
           <div className="rounded-xl border border-[#334155] bg-[#0E1223] p-4 sm:p-5">
             <span className="font-mono text-xs text-[#94A3B8] uppercase">
-              Commits en ~/Develop
+              Commits en {system.reposDirLabel ?? "repos"}
             </span>
             <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F8FAFC] sm:text-3xl">
               {commitsDisplay}
             </p>
-            <p className="mt-1 text-xs text-[#94A3B8]">68% en octubre</p>
+            <p className="mt-1 text-xs text-[#94A3B8]">{peakCommitNote}</p>
           </div>
         </motion.div>
       </div>

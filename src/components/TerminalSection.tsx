@@ -5,9 +5,11 @@ import type {
   CommandCategory,
   CommandStat,
   PeriodSummary,
+  SystemProfile,
 } from "../data/wrappedData";
 
 interface TerminalSectionProps {
+  readonly system: SystemProfile;
   readonly commands: readonly CommandStat[];
   readonly period: PeriodSummary;
 }
@@ -21,9 +23,11 @@ const FILTER_LABELS: readonly { readonly id: FilterOption; readonly label: strin
   { id: "system", label: "Sistema" },
 ];
 
-export function TerminalSection({ commands, period }: TerminalSectionProps) {
+export function TerminalSection({ system, commands, period }: TerminalSectionProps) {
   const [filter, setFilter] = useState<FilterOption>("all");
-  const [selectedCmd, setSelectedCmd] = useState<CommandStat>(commands[1] ?? commands[0]);
+  const [selectedCmd, setSelectedCmd] = useState<CommandStat | undefined>(
+    commands[1] ?? commands[0]
+  );
   const [replaySeed, setReplaySeed] = useState(0);
 
   const visibleCommands =
@@ -32,6 +36,20 @@ export function TerminalSection({ commands, period }: TerminalSectionProps) {
       : commands.filter((item) => item.category === filter);
 
   const maxCount = Math.max(...commands.map((c) => c.count), 1);
+  const activeCmd = selectedCmd ?? visibleCommands[0];
+  const historyFile = system.historyFile ?? ".bash_history";
+  const terminalPrompt = system.terminalPrompt ?? "dev@laptop:~";
+  const topThree = commands.slice(0, 3);
+  const agentCommands = commands.filter((c) => c.category === "agent");
+  const agentTotal = agentCommands.reduce((sum, c) => sum + c.count, 0);
+  const devTotal = commands
+    .filter((c) => c.category === "dev")
+    .reduce((sum, c) => sum + c.count, 0);
+  const systemTotal = commands
+    .filter((c) => c.category === "system")
+    .reduce((sum, c) => sum + c.count, 0);
+  const pnpmCount = commands.find((c) => c.command === "pnpm")?.count;
+  const npmCount = commands.find((c) => c.command === "npm")?.count ?? 0;
 
   return (
     <section
@@ -46,15 +64,24 @@ export function TerminalSection({ commands, period }: TerminalSectionProps) {
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#F8FAFC] sm:text-4xl">
               {period.totalBashCommands.toLocaleString("en-US")} comandos en{" "}
-              <code className="font-mono text-[#22C55E]">.bash_history</code>
+              <code className="font-mono text-[#22C55E]">{historyFile}</code>
             </h2>
             <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#94A3B8] sm:text-base">
-              Migración definitiva hacia una estación terminal-first: cero{" "}
-              <code className="font-mono text-[#F8FAFC]">npm</code>, dominio absoluto de{" "}
-              <code className="font-mono text-[#F8FAFC]">pnpm</code> y orquestación diaria con{" "}
-              <code className="font-mono text-[#F8FAFC]">agy</code>,{" "}
-              <code className="font-mono text-[#F8FAFC]">claude</code> y{" "}
-              <code className="font-mono text-[#F8FAFC]">opencode</code>.
+              {topThree.length > 0 ? (
+                <>
+                  Flujo terminal-first liderado por{" "}
+                  {topThree.map((item, idx) => (
+                    <span key={item.command}>
+                      {idx > 0 && (idx === topThree.length - 1 ? " y " : ", ")}
+                      <code className="font-mono text-[#F8FAFC]">{item.command}</code>{" "}
+                      <span className="tabular-nums">({item.count})</span>
+                    </span>
+                  ))}
+                  .
+                </>
+              ) : (
+                "Resumen de comandos registrados en la sesión de shell."
+              )}
             </p>
           </div>
 
@@ -92,7 +119,7 @@ export function TerminalSection({ commands, period }: TerminalSectionProps) {
                 <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B]/80" />
                 <span className="h-2.5 w-2.5 rounded-full bg-[#22C55E]/80" />
                 <span className="ml-2 font-mono text-xs text-[#94A3B8]">
-                  dev@laptop:~ — cosmic-term
+                  {terminalPrompt}
                 </span>
               </div>
               <span className="font-mono text-[11px] text-[#22C55E]">
@@ -102,13 +129,13 @@ export function TerminalSection({ commands, period }: TerminalSectionProps) {
 
             <div className="p-4 sm:p-6">
               <p className="font-mono text-xs text-[#94A3B8]">
-                <span className="text-[#22C55E]">$</span> awk &apos;&#123;print $1&#125;&apos; ~/.bash_history | sort | uniq -c | sort -rn
+                <span className="text-[#22C55E]">$</span> awk &apos;&#123;print $1&#125;&apos; ~/{historyFile} | sort | uniq -c | sort -rn
               </p>
 
               <div key={`${filter}-${replaySeed}`} className="mt-4 space-y-2.5">
                 {visibleCommands.map((item, idx) => {
                   const pct = Math.max(8, Math.round((item.count / maxCount) * 100));
-                  const isSelected = selectedCmd.command === item.command;
+                  const isSelected = activeCmd?.command === item.command;
 
                   return (
                     <motion.button
@@ -152,48 +179,97 @@ export function TerminalSection({ commands, period }: TerminalSectionProps) {
                 })}
               </div>
 
-              <div className="mt-5 flex items-center justify-between gap-3 rounded-lg border border-[#334155] bg-[#020617] px-3.5 py-2.5 font-mono text-xs">
-                <div className="flex items-center gap-2 text-[#F8FAFC]">
-                  <Terminal className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
-                  <span className="text-[#22C55E]">{selectedCmd.command}</span>
-                  <span className="text-[#94A3B8]">— {selectedCmd.note}</span>
+              {activeCmd && (
+                <div className="mt-5 flex items-center justify-between gap-3 rounded-lg border border-[#334155] bg-[#020617] px-3.5 py-2.5 font-mono text-xs">
+                  <div className="flex items-center gap-2 text-[#F8FAFC]">
+                    <Terminal className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
+                    <span className="text-[#22C55E]">{activeCmd.command}</span>
+                    <span className="text-[#94A3B8]">— {activeCmd.note}</span>
+                  </div>
+                  <span className="shrink-0 tabular-nums text-[#94A3B8]">
+                    {activeCmd.count} ejecuciones
+                  </span>
                 </div>
-                <span className="shrink-0 tabular-nums text-[#94A3B8]">
-                  {selectedCmd.count} ejecuciones
-                </span>
-              </div>
+              )}
             </div>
           </div>
 
           <div className="flex flex-col justify-between gap-4 lg:col-span-4">
-            <div className="rounded-xl border border-[#334155] bg-[#0E1223] p-5 sm:p-6">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-semibold tracking-wider text-[#22C55E] uppercase">
-                  Memoria Engram
-                </span>
-                <BrainCircuit className="h-5 w-5 text-[#22C55E]" aria-hidden="true" />
-              </div>
-              <p className="mt-4 font-mono text-4xl font-bold tabular-nums text-[#F8FAFC]">
-                {period.engramObservations}
-              </p>
-              <p className="mt-1 text-sm text-[#94A3B8]">
-                observaciones guardadas en{" "}
-                <span className="font-mono font-semibold text-[#F8FAFC]">
-                  {period.engramSessions}
-                </span>{" "}
-                sesiones a través de {period.engramProjects} proyectos.
-              </p>
-              <div className="mt-5 space-y-2 border-t border-[#334155]/80 pt-4 font-mono text-xs text-[#94A3B8]">
-                <div className="flex justify-between">
-                  <span>agy + claude + opencode</span>
-                  <span className="font-semibold tabular-nums text-[#22C55E]">174 cmds</span>
+            {period.engramObservations !== undefined &&
+            period.engramSessions !== undefined ? (
+              <div className="rounded-xl border border-[#334155] bg-[#0E1223] p-5 sm:p-6">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-semibold tracking-wider text-[#22C55E] uppercase">
+                    Memoria Engram
+                  </span>
+                  <BrainCircuit className="h-5 w-5 text-[#22C55E]" aria-hidden="true" />
                 </div>
-                <div className="flex justify-between">
-                  <span>pnpm vs npm</span>
-                  <span className="font-semibold tabular-nums text-[#F8FAFC]">93 vs 0</span>
+                <p className="mt-4 font-mono text-4xl font-bold tabular-nums text-[#F8FAFC]">
+                  {period.engramObservations}
+                </p>
+                <p className="mt-1 text-sm text-[#94A3B8]">
+                  observaciones guardadas en{" "}
+                  <span className="font-mono font-semibold text-[#F8FAFC]">
+                    {period.engramSessions}
+                  </span>{" "}
+                  sesiones a través de {period.engramProjects ?? "múltiples"} proyectos.
+                </p>
+                <div className="mt-5 space-y-2 border-t border-[#334155]/80 pt-4 font-mono text-xs text-[#94A3B8]">
+                  {agentCommands.length > 0 && (
+                    <div className="flex justify-between">
+                      <span>{agentCommands.map((c) => c.command).join(" + ")}</span>
+                      <span className="font-semibold tabular-nums text-[#22C55E]">
+                        {agentTotal} cmds
+                      </span>
+                    </div>
+                  )}
+                  {pnpmCount !== undefined && (
+                    <div className="flex justify-between">
+                      <span>pnpm vs npm</span>
+                      <span className="font-semibold tabular-nums text-[#F8FAFC]">
+                        {pnpmCount} vs {npmCount}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="rounded-xl border border-[#334155] bg-[#0E1223] p-5 sm:p-6">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-semibold tracking-wider text-[#22C55E] uppercase">
+                    Balance de comandos
+                  </span>
+                  <BrainCircuit className="h-5 w-5 text-[#22C55E]" aria-hidden="true" />
+                </div>
+                <p className="mt-4 font-mono text-4xl font-bold tabular-nums text-[#F8FAFC]">
+                  {period.totalBashCommands.toLocaleString("en-US")}
+                </p>
+                <p className="mt-1 text-sm text-[#94A3B8]">
+                  ejecuciones registradas en{" "}
+                  <code className="font-mono text-[#F8FAFC]">{historyFile}</code>.
+                </p>
+                <div className="mt-5 space-y-2 border-t border-[#334155]/80 pt-4 font-mono text-xs text-[#94A3B8]">
+                  <div className="flex justify-between">
+                    <span>Agentes IA</span>
+                    <span className="font-semibold tabular-nums text-[#22C55E]">
+                      {agentTotal} cmds
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Dev &amp; Infra</span>
+                    <span className="font-semibold tabular-nums text-[#38BDF8]">
+                      {devTotal} cmds
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Sistema</span>
+                    <span className="font-semibold tabular-nums text-[#F8FAFC]">
+                      {systemTotal} cmds
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="rounded-xl border border-[#334155] bg-[#0E1223] p-5">
               <p className="font-mono text-xs text-[#94A3B8] uppercase">Leyenda de flujo</p>
